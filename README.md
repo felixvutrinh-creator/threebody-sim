@@ -1,8 +1,14 @@
 # Dreikörperproblem – 3D-Simulation
 
-Visuelle Echtzeit-Simulation des gravitativen Dreikörperproblems in C++17 mit [raylib](https://www.raylib.com/):
-leuchtende Körper, ausblendende Spuren, frei drehbare Kamera und ein Chaos-Modus, der zeigt,
+Interaktives Lern-Werkzeug zum gravitativen Dreikörperproblem in C++17 mit [raylib](https://www.raylib.com/):
+leuchtende Körper, ausblendende Spuren, frei drehbare Kamera und ein Chaos-Vergleich, der zeigt,
 wie schnell zwei fast identische Anfangszustände auseinanderlaufen.
+
+**Im Browser ausprobieren:** https://felixvutrinh-creator.github.io/threebody-sim/
+
+Links erklärt eine Spalte in Klartext, was im gewählten Beispiel passiert und was man ausprobieren kann.
+Rechts stehen die Messwerte, jeweils mit einem Satz dazu, was sie bedeuten. Alles lässt sich über die
+Knöpfe unten bedienen; die Tasten sind nur Abkürzungen.
 
 ## Build
 
@@ -35,6 +41,8 @@ Bei jedem Push auf `main` baut `.github/workflows/pages.yml` die Web-Version und
 GitHub Pages (Settings → Pages → Source: „GitHub Actions“).
 
 ## Bedienung
+
+Alle Funktionen gibt es als Knöpfe in der Oberfläche. Tastenkürzel:
 
 | Taste | Funktion |
 |---|---|
@@ -107,8 +115,10 @@ fällt das kaum ins Gewicht.
 
 ```
 src/sim.h, sim.cpp     Physik: Integratoren, Energie, Presets
-src/main.cpp           raylib: Kamera, Rendering, Spuren, HUD
+src/main.cpp           raylib: Kamera, Rendering, Spuren, Oberfläche mit Erklärungen
 tools/sim_check.cpp    Headless-Plausibilitätstest
 web/shell.html         HTML-Rahmen der Web-Version
+assets/fonts/          Source Sans 3 (SIL Open Font License, siehe LICENSE.md dort)
+cmake/EmbedFile.cmake  bettet die Schriften beim Bauen ins Programm ein
 CMakeLists.txt         Build (Desktop + Emscripten), raylib 5.5 per FetchContent
 ```
