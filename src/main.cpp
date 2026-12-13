@@ -388,7 +388,11 @@ void drawHud(const App& app) {
             "A        Auto-Rotation",   "H        Hilfe aus",
         };
         const int n = sizeof(keys) / sizeof(keys[0]);
-        const int kw = 270, kx = GetScreenWidth() - kw - 16, ky = 16;
+        // Schmales Fenster: Hilfe unter das HUD statt daneben, damit nichts überlappt
+        const int kw = 270;
+        const bool narrow = GetScreenWidth() < x + w + kw + 24;
+        const int kx = narrow ? x : GetScreenWidth() - kw - 16;
+        const int ky = narrow ? y + lines * lineH + 24 : 16;
         DrawRectangleRounded({(float)kx - 8, (float)ky - 8, (float)kw, (float)(n * 20 + 12)}, 0.08f, 8, Fade(BLACK, 0.55f));
         for (int i = 0; i < n; ++i) DrawText(keys[i], kx, ky + i * 20, 16, dim);
     }
