@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dreikörperproblem – 3D-Simulation</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #05060e; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+    #status {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #aab4c8; font: 16px system-ui, sans-serif; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="status">Lade Simulation …</div>
+  <script>
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      setStatus: function (text) {
+        var el = document.getElementById('status');
+        el.textContent = text;
+        el.style.display = text ? 'flex' : 'none';
+      },
+      onRuntimeInitialized: function () {
+        Module.setStatus('');
+        document.getElementById('canvas').focus();
+      }
+    };
+    // Tasten wie Leertaste und Pfeile nicht die Seite scrollen lassen
+    window.addEventListener('keydown', function (e) {
+      if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].indexOf(e.key) >= 0) e.preventDefault();
+    });
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

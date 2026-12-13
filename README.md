@@ -21,6 +21,19 @@ Unter Windows liegt die exe in `build/Release/`.
 Zusätzlich entsteht `sim_check`, ein Headless-Test der Physik ohne Grafik
 (Energiefehler, Zerfall des Lagrange-Dreiecks, Bindung des Mondes, Auswurf beim pythagoreischen Problem).
 
+### Web-Version (WebAssembly)
+
+Mit [Emscripten](https://emscripten.org/) entsteht dieselbe Simulation für den Browser (WebGL):
+
+```bash
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web -j
+python3 -m http.server 8123 --directory build-web   # dann http://localhost:8123 öffnen
+```
+
+Bei jedem Push auf `main` baut `.github/workflows/pages.yml` die Web-Version und veröffentlicht sie auf
+GitHub Pages (Settings → Pages → Source: „GitHub Actions“).
+
 ## Bedienung
 
 | Taste | Funktion |
@@ -96,5 +109,6 @@ fällt das kaum ins Gewicht.
 src/sim.h, sim.cpp     Physik: Integratoren, Energie, Presets
 src/main.cpp           raylib: Kamera, Rendering, Spuren, HUD
 tools/sim_check.cpp    Headless-Plausibilitätstest
-CMakeLists.txt         Build, raylib 5.5 per FetchContent
+web/shell.html         HTML-Rahmen der Web-Version
+CMakeLists.txt         Build (Desktop + Emscripten), raylib 5.5 per FetchContent
 ```

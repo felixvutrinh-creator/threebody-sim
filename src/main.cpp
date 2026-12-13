@@ -9,7 +9,12 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <string>
 #include <vector>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#endif
 
 namespace {
 
@@ -28,32 +33,40 @@ Vector3 toRender(const Vec3& p) { return {(float)p.x, (float)p.z, (float)-p.y}; 
 // ---------------------------------------------------------------------------
 // Shader: emissive Kugel mit heißem Kern und farbigem Rand
 // ---------------------------------------------------------------------------
-const char* kSphereVS = R"(#version 330
-in vec3 vertexPosition;
-in vec3 vertexNormal;
+// Desktop: GLSL 330 (OpenGL 3.3). Web: GLSL ES 100 (WebGL 1). Der Shader-Rumpf ist derselbe.
+#if defined(__EMSCRIPTEN__)
+const char* kVSHeader = "#version 100\n#define IN attribute\n#define OUT varying\n";
+const char* kFSHeader = "#version 100\nprecision mediump float;\n#define IN varying\n#define FRAG_OUT gl_FragColor\n";
+#else
+const char* kVSHeader = "#version 330\n#define IN in\n#define OUT out\n";
+const char* kFSHeader = "#version 330\n#define IN in\nout vec4 fragOut;\n#define FRAG_OUT fragOut\n";
+#endif
+
+const char* kSphereVS = R"(
+IN vec3 vertexPosition;
+IN vec3 vertexNormal;
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
-out vec3 fragPos;
-out vec3 fragNormal;
+OUT vec3 fragPos;
+OUT vec3 fragNormal;
 void main() {
     fragPos = vec3(matModel * vec4(vertexPosition, 1.0));
     fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 })";
 
-const char* kSphereFS = R"(#version 330
-in vec3 fragPos;
-in vec3 fragNormal;
+const char* kSphereFS = R"(
+IN vec3 fragPos;
+IN vec3 fragNormal;
 uniform vec4 colDiffuse;
 uniform vec3 viewPos;
-out vec4 finalColor;
 void main() {
     vec3 V = normalize(viewPos - fragPos);
     float f = max(dot(normalize(fragNormal), V), 0.0);
     vec3 c = mix(colDiffuse.rgb * 0.75, vec3(1.0), pow(f, 3.0) * 0.9);
     c += colDiffuse.rgb * pow(1.0 - f, 2.0) * 0.8;
-    finalColor = vec4(c, colDiffuse.a);
+    FRAG_OUT = vec4(c, colDiffuse.a);
 })";
 
 // ---------------------------------------------------------------------------
@@ -385,82 +398,108 @@ void drawHud(const App& app) {
 
 }  // namespace
 
+// Gesamter Zustand an einem Ort, damit die Hauptschleife auch als
+// Browser-Callback (emscripten_set_main_loop) laufen kann.
+struct Globals {
+    Shader shader{};
+    int viewPosLoc = -1;
+    Model sphere{};
+    Texture2D glow{};
+    Starfield stars;
+    App app;
+};
+Globals* gState = nullptr;
+
+void frame() {
+    Globals& g = *gState;
+    const float frameDt = std::min(GetFrameTime(), 1.0f / 20.0f);
+    g.app.handleInput();
+    g.app.simulate(frameDt);
+    g.app.camera.update(toRender(g.app.followTarget()), frameDt, g.app.autoRotate);
+    const Camera3D& cam = g.app.camera.cam;
+    const auto colors = presetColors(g.app.presetId);
+
+    const float viewPos[3] = {cam.position.x, cam.position.y, cam.position.z};
+    SetShaderValue(g.shader, g.viewPosLoc, viewPos, SHADER_UNIFORM_VEC3);
+
+    BeginDrawing();
+    ClearBackground(Color{5, 6, 14, 255});
+    BeginMode3D(cam);
+
+    // Hintergrund und Spuren: additiv, ohne Tiefe zu schreiben
+    rlDisableDepthMask();
+    BeginBlendMode(BLEND_ADDITIVE);
+    g.stars.draw(cam, g.glow);
+    if (g.app.showGrid) drawGrid(toRender(g.app.sim.centerOfMass()), (float)g.app.preset.viewDistance);
+    if (g.app.showTrails) {
+        for (int i = 0; i < 3; ++i) {
+            drawTrail(g.app.trails[i], toRender(g.app.sim.bodies[i].pos), colors[i], 0.9f);
+            if (g.app.chaos) drawTrail(g.app.ghostTrails[i], toRender(g.app.ghost.bodies[i].pos), colors[i], 0.3f);
+        }
+    }
+    EndBlendMode();
+    rlEnableDepthMask();
+
+    // Kugeln
+    for (int i = 0; i < 3; ++i) {
+        const float r = (float)(g.app.preset.radiusScale * std::cbrt(g.app.sim.bodies[i].m));
+        DrawModel(g.sphere, toRender(g.app.sim.bodies[i].pos), r, colors[i]);
+    }
+    rlDisableDepthMask();
+    if (g.app.chaos) {
+        for (int i = 0; i < 3; ++i) {
+            const float r = (float)(g.app.preset.radiusScale * std::cbrt(g.app.ghost.bodies[i].m));
+            DrawModel(g.sphere, toRender(g.app.ghost.bodies[i].pos), r, Fade(colors[i], 0.35f));
+        }
+    }
+
+    // Leuchten
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = 0; i < 3; ++i) {
+        const float r = (float)(g.app.preset.radiusScale * std::cbrt(g.app.sim.bodies[i].m));
+        DrawBillboard(cam, g.glow, toRender(g.app.sim.bodies[i].pos), r * 9.0f, colors[i]);
+        if (g.app.chaos)
+            DrawBillboard(cam, g.glow, toRender(g.app.ghost.bodies[i].pos), r * 6.0f, Fade(colors[i], 0.35f));
+    }
+    EndBlendMode();
+    rlEnableDepthMask();
+
+    EndMode3D();
+    drawHud(g.app);
+    EndDrawing();
+}
+
 int main() {
+#if defined(__EMSCRIPTEN__)
+    // Im Browser füllt die Canvas das Fenster; HIGHDPI/VSYNC regelt der Browser selbst.
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
+    InitWindow(EM_ASM_INT({ return window.innerWidth; }), EM_ASM_INT({ return window.innerHeight; }),
+               "Dreikoerperproblem");
+#else
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI);
     InitWindow(1400, 860, "Dreikoerperproblem");
     SetTargetFPS(144);
+#endif
 
-    Shader sphereShader = LoadShaderFromMemory(kSphereVS, kSphereFS);
-    const int viewPosLoc = GetShaderLocation(sphereShader, "viewPos");
-    Model sphere = LoadModelFromMesh(GenMeshSphere(1.0f, 32, 32));
-    sphere.materials[0].shader = sphereShader;
-    Texture2D glow = makeGlowTexture(128);
-    Starfield stars;
+    static Globals g;
+    gState = &g;
+    const std::string vs = std::string(kVSHeader) + kSphereVS;
+    const std::string fs = std::string(kFSHeader) + kSphereFS;
+    g.shader = LoadShaderFromMemory(vs.c_str(), fs.c_str());
+    g.viewPosLoc = GetShaderLocation(g.shader, "viewPos");
+    g.sphere = LoadModelFromMesh(GenMeshSphere(1.0f, 32, 32));
+    g.sphere.materials[0].shader = g.shader;
+    g.glow = makeGlowTexture(128);
+    g.app.load(0, true);
 
-    App app;
-    app.load(0, true);
-
-    while (!WindowShouldClose()) {
-        const float frameDt = std::min(GetFrameTime(), 1.0f / 20.0f);
-        app.handleInput();
-        app.simulate(frameDt);
-        app.camera.update(toRender(app.followTarget()), frameDt, app.autoRotate);
-        const Camera3D& cam = app.camera.cam;
-        const auto colors = presetColors(app.presetId);
-
-        const float viewPos[3] = {cam.position.x, cam.position.y, cam.position.z};
-        SetShaderValue(sphereShader, viewPosLoc, viewPos, SHADER_UNIFORM_VEC3);
-
-        BeginDrawing();
-        ClearBackground(Color{5, 6, 14, 255});
-        BeginMode3D(cam);
-
-        // Hintergrund und Spuren: additiv, ohne Tiefe zu schreiben
-        rlDisableDepthMask();
-        BeginBlendMode(BLEND_ADDITIVE);
-        stars.draw(cam, glow);
-        if (app.showGrid) drawGrid(toRender(app.sim.centerOfMass()), (float)app.preset.viewDistance);
-        if (app.showTrails) {
-            for (int i = 0; i < 3; ++i) {
-                drawTrail(app.trails[i], toRender(app.sim.bodies[i].pos), colors[i], 0.9f);
-                if (app.chaos) drawTrail(app.ghostTrails[i], toRender(app.ghost.bodies[i].pos), colors[i], 0.3f);
-            }
-        }
-        EndBlendMode();
-        rlEnableDepthMask();
-
-        // Kugeln
-        for (int i = 0; i < 3; ++i) {
-            const float r = (float)(app.preset.radiusScale * std::cbrt(app.sim.bodies[i].m));
-            DrawModel(sphere, toRender(app.sim.bodies[i].pos), r, colors[i]);
-        }
-        rlDisableDepthMask();
-        if (app.chaos) {
-            for (int i = 0; i < 3; ++i) {
-                const float r = (float)(app.preset.radiusScale * std::cbrt(app.ghost.bodies[i].m));
-                DrawModel(sphere, toRender(app.ghost.bodies[i].pos), r, Fade(colors[i], 0.35f));
-            }
-        }
-
-        // Leuchten
-        BeginBlendMode(BLEND_ADDITIVE);
-        for (int i = 0; i < 3; ++i) {
-            const float r = (float)(app.preset.radiusScale * std::cbrt(app.sim.bodies[i].m));
-            DrawBillboard(cam, glow, toRender(app.sim.bodies[i].pos), r * 9.0f, colors[i]);
-            if (app.chaos)
-                DrawBillboard(cam, glow, toRender(app.ghost.bodies[i].pos), r * 6.0f, Fade(colors[i], 0.35f));
-        }
-        EndBlendMode();
-        rlEnableDepthMask();
-
-        EndMode3D();
-        drawHud(app);
-        EndDrawing();
-    }
-
-    UnloadTexture(glow);
-    UnloadModel(sphere);
-    UnloadShader(sphereShader);
+#if defined(__EMSCRIPTEN__)
+    emscripten_set_main_loop(frame, 0, 1);  // kehrt nicht zurück
+#else
+    while (!WindowShouldClose()) frame();
+    UnloadTexture(g.glow);
+    UnloadModel(g.sphere);
+    UnloadShader(g.shader);
     CloseWindow();
+#endif
     return 0;
 }

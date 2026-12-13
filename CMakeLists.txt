@@ -10,6 +10,9 @@ endif()
 include(FetchContent)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+if(EMSCRIPTEN)
+  set(PLATFORM Web CACHE STRING "" FORCE)  # raylib für WebGL bauen
+endif()
 FetchContent_Declare(
   raylib
   GIT_REPOSITORY https://github.com/raysan5/raylib.git
@@ -24,13 +27,25 @@ target_include_directories(sim PUBLIC src)
 
 add_executable(threebody src/main.cpp)
 target_link_libraries(threebody PRIVATE sim raylib)
-if(APPLE)
-  target_link_libraries(threebody PRIVATE "-framework IOKit" "-framework Cocoa" "-framework OpenGL")
-endif()
 
-# Headless-Plausibilitätstest der Physik
-add_executable(sim_check tools/sim_check.cpp)
-target_link_libraries(sim_check PRIVATE sim)
+if(EMSCRIPTEN)
+  # Ergebnis: index.html + index.js + index.wasm, direkt als statische Seite auslieferbar
+  set_target_properties(threebody PROPERTIES OUTPUT_NAME index SUFFIX ".html")
+  target_link_options(threebody PRIVATE
+    -sUSE_GLFW=3
+    -sALLOW_MEMORY_GROWTH=1
+    -sGL_ENABLE_GET_PROC_ADDRESS=1
+    --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html)
+  set_property(TARGET threebody APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+else()
+  if(APPLE)
+    target_link_libraries(threebody PRIVATE "-framework IOKit" "-framework Cocoa" "-framework OpenGL")
+  endif()
+
+  # Headless-Plausibilitätstest der Physik
+  add_executable(sim_check tools/sim_check.cpp)
+  target_link_libraries(sim_check PRIVATE sim)
+endif()
 
 if(MSVC)
   target_compile_options(threebody PRIVATE /W3)
