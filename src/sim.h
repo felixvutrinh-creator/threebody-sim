@@ -87,16 +87,60 @@ private:
 // Wurzel der Summe der quadrierten Positionsabstände aller Körper.
 double positionDistance(const Simulation& a, const Simulation& b);
 
+// ---------------------------------------------------------------------------
+// Astronomische Einheiten
+// Mit G = 1, Masse in Sonnenmassen und Länge in AE ist die Zeiteinheit
+// sqrt(AE³ / (G·M_Sonne)) = 1 Jahr / 2π und die Geschwindigkeitseinheit 2π AE/Jahr.
+// ---------------------------------------------------------------------------
+namespace units {
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kDaysPerYear = 365.25;
+constexpr double kKmPerAU = 149597870.7;
+constexpr double kKmPerSecond = 29.78469;     // Geschwindigkeitseinheit in km/s
+constexpr double kEarthMass = 3.003489e-6;    // in Sonnenmassen
+constexpr double kJupiterMass = 9.547919e-4;  // in Sonnenmassen
+inline double years(double t) { return t / (2 * kPi); }
+inline double days(double t) { return years(t) * kDaysPerYear; }
+inline double fromYears(double y) { return y * 2 * kPi; }
+inline double fromDays(double d) { return fromYears(d / kDaysPerYear); }
+}  // namespace units
+
+// Zweikörper-Bahnelemente der Relativbewegung (Kepler-Ellipse oder Hyperbel)
+struct OrbitElements {
+    bool bound = false;  // Gesamtenergie negativ -> Ellipse
+    double a = 0;        // große Halbachse (nur gebunden)
+    double e = 0;        // Exzentrizität
+    double period = 0;   // Umlaufzeit (nur gebunden)
+    double vInf = 0;     // Restgeschwindigkeit im Unendlichen (nur ungebunden)
+    double r = 0;        // aktueller Abstand
+    bool receding = false;  // Abstand wächst gerade
+};
+OrbitElements orbitElements(const Vec3& dr, const Vec3& dv, double mu);
+
+// Erkennt ein hierarchisches System: inneres Paar + dritter Körper auf einer äußeren Bahn.
+struct Hierarchy {
+    bool hasPair = false;       // es gibt ein gebundenes Paar
+    bool hierarchical = false;  // äußere Bahn deutlich weiter als die innere
+    int i = 0, j = 1, k = 2;    // inneres Paar (i, j), dritter Körper k
+    OrbitElements inner, outer;
+    bool escaping = false;      // k ist ungebunden und entfernt sich
+};
+Hierarchy analyzeHierarchy(const Bodies& b, double G = 1.0);
+
+enum class BodyKind { Star, Planet, Moon, Asteroid };
+
 struct Preset {
     std::string name;
-    std::string info;
     Bodies bodies{};
-    double timeScale = 1;     // Simulationszeit pro Sekunde bei Zeitraffer 1x
-    double viewDistance = 4;  // Startabstand der Kamera
-    double radiusScale = 0.06;// Darstellungsradius = radiusScale * cbrt(m)
+    std::array<std::string, 3> names{"A", "B", "C"};
+    std::array<BodyKind, 3> kinds{BodyKind::Star, BodyKind::Star, BodyKind::Star};
+    double timeScale = 1;          // Simulationszeit pro Sekunde bei Zeitraffer 1x
+    double viewDistance = 4;       // Startabstand der Kamera (AE)
+    int refA = 0, refB = 1;        // Paar, das das mitrotierende Bezugssystem festlegt
+    bool corotatingDefault = false;
 };
 
-constexpr int kPresetCount = 4;
+constexpr int kPresetCount = 6;
 Preset makePreset(int id);  // id in [0, kPresetCount)
 
 // Verschiebt in das Schwerpunktsystem (Schwerpunkt ruht im Ursprung).
